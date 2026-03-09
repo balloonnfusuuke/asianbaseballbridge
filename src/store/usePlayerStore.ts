@@ -21,7 +21,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   error: null,
 
   fetchPlayers: async () => {
-    if (!db) return;
+    if (!db) {
+      set({ players: MOCK_PLAYERS, loading: false });
+      return;
+    }
     set({ loading: true, error: null });
     try {
       const querySnapshot = await getDocs(collection(db, 'players'));
@@ -29,15 +32,26 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       querySnapshot.forEach((doc) => {
         playersData.push({ id: doc.id, ...doc.data() } as Player);
       });
-      set({ players: playersData, loading: false });
+      
+      if (playersData.length === 0) {
+        // If database is empty, we'll let seedMockData handle it
+        set({ players: [], loading: false });
+      } else {
+        set({ players: playersData, loading: false });
+      }
     } catch (error: any) {
       console.error("Error fetching players:", error);
-      set({ error: error.message, loading: false });
+      // Fallback to mock data on error (e.g., missing permissions)
+      set({ players: MOCK_PLAYERS, error: error.message, loading: false });
     }
   },
 
   addPlayer: async (playerData) => {
-    if (!db) return;
+    if (!db) {
+      const newPlayer = { ...playerData, id: `temp-${Date.now()}` } as Player;
+      set((state) => ({ players: [...state.players, newPlayer] }));
+      return;
+    }
     try {
       const newPlayerRef = doc(collection(db, 'players'));
       const newPlayer = { ...playerData, id: newPlayerRef.id };
@@ -50,7 +64,12 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   updatePlayer: async (id, data) => {
-    if (!db) return;
+    if (!db) {
+      set((state) => ({
+        players: state.players.map((p) => (p.id === id ? { ...p, ...data } : p)),
+      }));
+      return;
+    }
     try {
       const playerRef = doc(db, 'players', id);
       await updateDoc(playerRef, data);
@@ -64,7 +83,12 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   deletePlayer: async (id) => {
-    if (!db) return;
+    if (!db) {
+      set((state) => ({
+        players: state.players.filter((p) => p.id !== id),
+      }));
+      return;
+    }
     try {
       await deleteDoc(doc(db, 'players', id));
       set((state) => ({
@@ -77,7 +101,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   seedMockData: async () => {
-    if (!db) return;
+    if (!db) {
+      set({ players: MOCK_PLAYERS });
+      return;
+    }
     set({ loading: true });
     try {
       for (const player of MOCK_PLAYERS) {
@@ -87,7 +114,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       await get().fetchPlayers();
     } catch (error: any) {
       console.error("Error seeding mock data:", error);
-      set({ error: error.message, loading: false });
+      // Fallback to mock data on error
+      set({ players: MOCK_PLAYERS, error: error.message, loading: false });
     }
   }
 }));
